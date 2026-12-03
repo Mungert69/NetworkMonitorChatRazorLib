@@ -156,6 +156,11 @@
                 @((MarkupString)RenderMessages(ChatState.LLMFeedback))
             }
 
+            @if (!string.IsNullOrEmpty(ChatState.TokenLimitNotice))
+            {
+                <div class="token-limit-notice" role="status">@ChatState.TokenLimitNotice</div>
+            }
+
             @if (ChatState.IsProcessing && !ChatState.IsLLMBusy)
             {
                 <div class="thinking-dots" role="status">Thinking@(ChatState.ThinkingDots)</div>
@@ -251,6 +256,36 @@
         </div>
 
     </div>
+
+    @if (ChatState.TokenLimitPrompt.Open)
+    {
+        <div class="token-limit-backdrop" role="dialog" aria-modal="true" aria-labelledby="token-limit-title">
+            <div class="token-limit-dialog">
+                <h2 id="token-limit-title">You've used today's free Assistant tokens</h2>
+                <p>@TokenLimitBody</p>
+                <div class="token-limit-actions">
+                    @if (ChatState.TokenLimitPrompt.SignedIn && ChatState.TokenLimitPrompt.ByokEnabled)
+                    {
+                        <a class="token-limit-primary" href="@ByokUrl" target="_blank" rel="noopener noreferrer">
+                            Set up your own model
+                            <span class="token-limit-badge">Recommended</span>
+                        </a>
+                        <a class="token-limit-secondary" href="@UpgradeUrl" target="_blank" rel="noopener noreferrer">Upgrade plan</a>
+                    }
+                    else if (ChatState.TokenLimitPrompt.SignedIn)
+                    {
+                        <a class="token-limit-primary" href="@UpgradeUrl" target="_blank" rel="noopener noreferrer">Upgrade plan</a>
+                    }
+                    else
+                    {
+                        <a class="token-limit-primary" href="@LoginUrl" target="_blank" rel="noopener noreferrer">Create a free account</a>
+                        <a class="token-limit-secondary" href="@SubscriptionUrl" target="_blank" rel="noopener noreferrer">View plans</a>
+                    }
+                    <button type="button" class="token-limit-dismiss" @onclick="DismissTokenLimit">Not now</button>
+                </div>
+            </div>
+        </div>
+    }
 </div>
 
 
@@ -274,6 +309,22 @@
 
     [Parameter]
     public bool IsDashboard { get; set; }
+
+    private string ByokUrl => $"{AppConstants.FrontendUrl}/dashboard?initView=profile&section=byok";
+    private string UpgradeUrl => $"{AppConstants.FrontendUrl}/dashboard?initViewSub=true";
+    private string LoginUrl => $"{AppConstants.FrontendUrl}/start-login-proxy";
+    private string SubscriptionUrl => $"{AppConstants.FrontendUrl}/subscription/";
+
+    private string TokenLimitBody => ChatState.TokenLimitPrompt.SignedIn
+        ? "Your free tokens refresh daily. Connect your own AI provider to use the model you prefer and get a better experience. You can also upgrade for a larger daily allowance."
+        : "Your free tokens refresh daily. For a more capable Assistant and a better experience, create a free account and connect your own AI provider, or choose a plan with a larger allowance.";
+
+    private Task DismissTokenLimit()
+    {
+        ChatState.TokenLimitPrompt = new TokenLimitPrompt { Open = false };
+        ChatState.TokenLimitNotice = "Today's free Assistant tokens are used up. They refresh daily. You can set up your own model in Profile → AI Provider, or upgrade your plan.";
+        return Task.CompletedTask;
+    }
 
     private async Task HandleLLMReady()
     {

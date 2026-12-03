@@ -304,7 +304,46 @@ namespace NetworkMonitorChat
         {
 
 
-            if (message.StartsWith("</llm-error>"))
+            if (message.StartsWith("</llm-token-limit>"))
+            {
+                try
+                {
+                    var payload = JsonSerializer.Deserialize<TokenLimitControlPayload>(
+                        message.Substring("</llm-token-limit>".Length));
+
+                    if (payload != null && payload.Reason == "daily_allowance_exhausted")
+                    {
+                        _chatState.TokenLimitPrompt = new TokenLimitPrompt
+                        {
+                            Open = true,
+                            Reason = payload.Reason,
+                            SignedIn = payload.SignedIn,
+                            ByokEnabled = payload.ByokEnabled
+                        };
+                        _chatState.IsProcessing = false;
+                        _chatState.IsLLMBusy = false;
+                    }
+                    else
+                    {
+                        _chatState.Message = new SystemMessage
+                        {
+                            Persist = true,
+                            Text = "The Assistant could not process that request. Please try again.",
+                            Success = false
+                        };
+                    }
+                }
+                catch (JsonException)
+                {
+                    _chatState.Message = new SystemMessage
+                    {
+                        Persist = true,
+                        Text = "The Assistant could not process that request. Please try again.",
+                        Success = false
+                    };
+                }
+            }
+            else if (message.StartsWith("</llm-error>"))
             {
                 _chatState.Message = new SystemMessage
                 {

@@ -35,6 +35,7 @@ when implementing another client.
 | Payload | Existing handling |
 | --- | --- |
 | Exactly `</llm-ready>` | Update readiness and release queued replay; do not append to chat text. |
+| Prefix `</llm-token-limit>` | Parse the JSON guidance payload and show the token-limit modal; do not append it to chat text or notifications. |
 | Prefix `</llm-success>`, `</llm-info>`, `</llm-warning>`, or `</llm-error>` | Create a `SystemMessage`; `ChatStateService` adds a notification. |
 | Exactly `<end-of-line>` | Clear `IsProcessing`. |
 | `<history-display-name>...</history-display-name>` | Update saved-history metadata. |

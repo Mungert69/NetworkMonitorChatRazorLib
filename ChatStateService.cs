@@ -216,6 +216,28 @@ namespace NetworkMonitorChat
 
         public List<Notification> Notifications { get; } = new List<Notification>();
 
+        private TokenLimitPrompt _tokenLimitPrompt = new();
+        public TokenLimitPrompt TokenLimitPrompt
+        {
+            get => _tokenLimitPrompt;
+            set
+            {
+                _tokenLimitPrompt = value;
+                _ = NotifyStateChanged();
+            }
+        }
+
+        private string? _tokenLimitNotice;
+        public string? TokenLimitNotice
+        {
+            get => _tokenLimitNotice;
+            set
+            {
+                _tokenLimitNotice = value;
+                _ = NotifyStateChanged();
+            }
+        }
+
         private SystemMessage? _message;
         public SystemMessage? Message
         {
