@@ -293,6 +293,8 @@
 @code {
     private string _cacheString="";
     private System.Timers.Timer? _renderTimer;
+    private System.Timers.Timer? _byokTimer;
+    private int _byokCheckRunning;
     private bool _needsRender;
     private ElementReference outputContainerRef;
     private ElementReference historyButtonRef;
@@ -361,6 +363,9 @@
     public void Dispose()
     {
         ChatState.OnChange -= HandleStateChange;
+        _byokTimer?.Stop();
+        _byokTimer?.Dispose();
+        _byokTimer = null;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -385,7 +390,32 @@
          }
         };
         _renderTimer.Start();
-        await WebSocketService.ResetService(); 
+        await WebSocketService.ResetService();
+
+        _byokTimer = new System.Timers.Timer(10000);
+        _byokTimer.Elapsed += async (_, _) => await CheckByokAsync();
+        _byokTimer.Start();
+    }
+
+    private async Task CheckByokAsync()
+    {
+        if (Interlocked.Exchange(ref _byokCheckRunning, 1) == 1)
+        {
+            return;
+        }
+
+        try
+        {
+            await InvokeAsync(WebSocketService.RefreshByokAsync);
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"BYOK refresh check failed: {ex.Message}");
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _byokCheckRunning, 0);
+        }
     }
 
 private async Task DismissNotification(string id)

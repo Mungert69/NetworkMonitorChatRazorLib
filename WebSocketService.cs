@@ -13,6 +13,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Net;
 using NetworkMonitor.Utils.Helpers;
+using NetworkMonitor.Objects.Byok;
 
 namespace NetworkMonitorChat
 {
@@ -33,6 +34,7 @@ namespace NetworkMonitorChat
         private string _queuedReplayMessage = "";
         private bool _isConnectionReady;
         private NetConnectConfig _netConfig;
+        private int _byokRefreshInProgress;
 
         public string QueuedReplayMessage { get => _queuedReplayMessage; set => _queuedReplayMessage = value; }
 
@@ -739,8 +741,94 @@ namespace NetworkMonitorChat
         public async Task ResetService()
         {
             await _chatState.Initialize();
+            await ApplyByokBeforeConnectAsync();
             await Initialize();
 
+        }
+
+        /// <summary>
+        /// Re-checks the user's BYOK configuration and moves the chat to/from
+        /// ByokLLM when the configuration changes. The frontend does this when
+        /// the profile dialog changes BYOK settings; the MAUI Assistant checks
+        /// on start and while the chat is open because setup happens in the
+        /// external browser.
+        /// </summary>
+        public async Task RefreshByokAsync()
+        {
+            if (Interlocked.Exchange(ref _byokRefreshInProgress, 1) == 1)
+            {
+                return;
+            }
+
+            try
+            {
+                var usable = await _llmService.RefreshByokAsync();
+                if (usable == null)
+                {
+                    return;
+                }
+
+                var currentType = _chatState.LLMRunnerType;
+                if (usable.Value)
+                {
+                    ClearTokenLimitState();
+                    if (!string.Equals(currentType, ByokProviderCatalog.ByokRunnerType, StringComparison.OrdinalIgnoreCase))
+                    {
+                        await SwitchRunnerAsync(ByokProviderCatalog.ByokRunnerType);
+                    }
+                }
+                else if (string.Equals(currentType, ByokProviderCatalog.ByokRunnerType, StringComparison.OrdinalIgnoreCase))
+                {
+                    await SwitchRunnerAsync(_chatState.InitRunnerType);
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"BYOK refresh failed: {ex.Message}");
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _byokRefreshInProgress, 0);
+            }
+        }
+
+        private async Task ApplyByokBeforeConnectAsync()
+        {
+            var usable = await _llmService.RefreshByokAsync();
+            if (usable == true)
+            {
+                _chatState.LLMRunnerType = ByokProviderCatalog.ByokRunnerType;
+                ClearTokenLimitState();
+            }
+            else if (usable == false &&
+                     string.Equals(_chatState.LLMRunnerType, ByokProviderCatalog.ByokRunnerType, StringComparison.OrdinalIgnoreCase))
+            {
+                _chatState.LLMRunnerType = _chatState.InitRunnerType;
+            }
+        }
+
+        private async Task SwitchRunnerAsync(string runnerType)
+        {
+            if (string.Equals(_chatState.LLMRunnerType, runnerType, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            _chatState.IsToggleDisabled = true;
+            _chatState.LLMRunnerType = runnerType;
+            QueuedReplayMessage = "<|REPLAY_HISTORY|>";
+            await ResetLLM(false);
+        }
+
+        private void ClearTokenLimitState()
+        {
+            if (!_chatState.TokenLimitPrompt.Open && string.IsNullOrEmpty(_chatState.TokenLimitNotice))
+            {
+                return;
+            }
+
+            _chatState.TokenLimitPrompt = new TokenLimitPrompt { Open = false };
+            _chatState.TokenLimitNotice = "";
         }
         private async Task AuthCompleteAync()
         {
