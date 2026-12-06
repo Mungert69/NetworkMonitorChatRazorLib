@@ -310,9 +310,18 @@
     [Parameter]
     public bool IsDashboard { get; set; }
 
-    private string ByokUrl => $"{AppConstants.FrontendUrl}/dashboard?initView=profile&section=byok";
-    private string UpgradeUrl => $"{AppConstants.FrontendUrl}/dashboard?initViewSub=true";
-    private string LoginUrl => $"{AppConstants.FrontendUrl}/start-login-proxy";
+    private const string ByokPath = "/dashboard?initView=profile&section=byok";
+    private const string UpgradePath = "/dashboard?initViewSub=true";
+
+    // The Assistant can be signed in to the service without having an active
+    // browser session on the frontend. Route through the login proxy so the
+    // user lands on the requested dashboard view after authenticating.
+    private static string LoginRedirectUrl(string returnPath) =>
+        $"{AppConstants.FrontendUrl}/start-login-proxy?redirect={Uri.EscapeDataString(returnPath)}";
+
+    private string ByokUrl => LoginRedirectUrl(ByokPath);
+    private string UpgradeUrl => LoginRedirectUrl(UpgradePath);
+    private string LoginUrl => LoginRedirectUrl(ByokPath);
     private string SubscriptionUrl => $"{AppConstants.FrontendUrl}/subscription/";
 
     private string TokenLimitBody => ChatState.TokenLimitPrompt.SignedIn
